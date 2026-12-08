@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackX — Smart Vehicle Tracking, Health, Fuel & Maintenance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <div class="auth-shell">
+    <!-- Left Showcase Panel (from TrackX Architecture & Scope) -->
+    <section class="auth-hero">
+      <div>
+        <div class="brand-lockup">
+          <div class="brand-mark">TX</div>
+          <div class="brand-text">
+            <h1>TrackX</h1>
+            <span>Smart Vehicle Monitoring System</span>
+          </div>
+        </div>
+
+        <div class="hero-copy">
+          <div class="hero-pill">● Real-Time Telemetry • Centralized Owner Dashboard</div>
+          <h2>Track your vehicle’s location, fuel, health &amp; maintenance expenses in one place.</h2>
+          <p>
+            Log in to access your connected vehicles, monitor GPS routes and geofences,
+            diagnose engine &amp; tire health, and keep a complete ledger of every service and repair expense.
+          </p>
+
+          <div class="hero-pillars">
+            <div class="pillar-card">
+              <strong>📍 Live GPS &amp; Geofencing</strong>
+              <p>Real-time location pin, speed, ignition status, route history trail, and perimeter alerts.</p>
+            </div>
+            <div class="pillar-card">
+              <strong>⛽ Fuel &amp; Range Monitor</strong>
+              <p>Continuous fuel level tracking, range estimation, low-fuel alerts, and refill expense logs.</p>
+            </div>
+            <div class="pillar-card">
+              <strong>🩺 Vehicle Health System</strong>
+              <p>Engine temperature, battery voltage, oil life, brake wear, 4-wheel TPMS, and OBD-II fault codes.</p>
+            </div>
+            <div class="pillar-card">
+              <strong>🔧 Maintenance &amp; Expenses</strong>
+              <p>Log workshop visits, parts vs. labor costs, upcoming service reminders, and CSV expense reports.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-footer">
+        <span>Team TrackX • Smart Vehicle Tracking &amp; Monitoring Platform</span>
+        <span>Frontend: HTML/CSS/JS • Backend: Python/Flask • DB: SQLite</span>
+      </div>
+    </section>
+
+    <!-- Right Auth Card -->
+    <section class="auth-panel-wrap">
+      <div class="auth-card">
+        <div class="tab-switch">
+          <button class="tab-btn active" id="tab-login" type="button">Sign In</button>
+          <button class="tab-btn" id="tab-register" type="button">Create Account</button>
+        </div>
+
+        <div id="auth-alert" class="alert-banner"></div>
+
+        <!-- Login Form -->
+        <form id="login-form">
+          <div class="form-group">
+            <label for="login-email">Email Address</label>
+            <input id="login-email" type="email" class="form-control" placeholder="owner@trackx.io" required />
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" class="form-control" placeholder="Enter your password" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Sign In to My Vehicle Dashboard</button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" style="display: none;">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-name">Full Name</label>
+              <input id="reg-name" type="text" class="form-control" placeholder="Aarav Mehta" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-type">Account Type</label>
+              <select id="reg-type" class="form-control">
+                <option value="personal">Personal Owner</option>
+                <option value="fleet">Fleet Operator</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="reg-email">Email Address</label>
+            <input id="reg-email" type="email" class="form-control" placeholder="you@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-password">Password (min 6 characters)</label>
+            <input id="reg-password" type="password" class="form-control" minlength="6" placeholder="Create password" required />
+          </div>
+
+          <div style="margin: 0.9rem 0 0.65rem; font-size: 0.78rem; color: var(--text-secondary); font-weight: 700;">
+            Optional: Register Your First Vehicle Now
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-vname">Vehicle Nickname</label>
+              <input id="reg-vname" type="text" class="form-control" placeholder="My Daily Sedan" />
+            </div>
+            <div class="form-group">
+              <label for="reg-plate">Plate Number</label>
+              <input id="reg-plate" type="text" class="form-control" placeholder="DL-04-AB-1234" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reg-make">Make</label>
+              <input id="reg-make" type="text" class="form-control" placeholder="Toyota" />
+            </div>
+            <div class="form-group">
+              <label for="reg-model">Model</label>
+              <input id="reg-model" type="text" class="form-control" placeholder="Corolla" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-emerald btn-block">Create Account &amp; Launch Dashboard</button>
+        </form>
+
+        <!-- Instant Demo Accounts -->
+        <div class="demo-box">
+          <div class="demo-box-title">One-Click Demo Accounts</div>
+          <div class="demo-grid">
+            <button type="button" class="demo-btn" data-email="owner@trackx.io" data-pass="trackx123">
+              <strong>Personal Owner</strong>
+              <span>2 vehicles • Civic &amp; Creta</span>
+            </button>
+            <button type="button" class="demo-btn" data-email="fleet@trackx.io" data-pass="fleet123">
+              <strong>Fleet Manager</strong>
+              <span>2 vehicles • Van &amp; Pickup</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const tabLogin = document.getElementById("tab-login");
+    const tabRegister = document.getElementById("tab-register");
+    const loginForm = document.getElementById("login-form");
+    const registerForm = document.getElementById("register-form");
+    const alertBox = document.getElementById("auth-alert");
+
+    function showAuthAlert(msg, type = "error") {
+      alertBox.textContent = msg;
+      alertBox.className = "alert-banner " + type;
+    }
+
+    function clearAuthAlert() {
+      alertBox.className = "alert-banner";
+      alertBox.textContent = "";
+    }
+
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabRegister.classList.remove("active");
+      loginForm.style.display = "block";
+      registerForm.style.display = "none";
+      clearAuthAlert();
+    });
+
+    tabRegister.addEventListener("click", () => {
+      tabRegister.classList.add("active");
+      tabLogin.classList.remove("active");
+      registerForm.style.display = "block";
+      loginForm.style.display = "none";
+      clearAuthAlert();
+    });
+
+    async function doLogin(email, password) {
+      clearAuthAlert();
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAuthAlert(data.error || "Sign in failed.");
+        return;
+      }
+      window.location.href = "/dashboard";
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await doLogin(
+        document.getElementById("login-email").value.trim(),
+        document.getElementById("login-password").value
+      );
+    });
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAuthAlert();
+      const payload = {
+        name: document.getElementById("reg-name").value.trim(),
+        account_type: document.getElementById("reg-type").value,
+        email: document.getElementById("reg-email").value.trim(),
+        password: document.getElementById("reg-password").value,
+        vehicle_name: document.getElementById("reg-vname").value.trim(),
+        plate_number: document.getElementById("reg-plate").value.trim(),
+        make: document.getElementById("reg-make").value.trim(),
+        model: document.getElementById("reg-model").value.trim(),
+      };
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAuthAlert(data.error || "Registration failed.");
+        return;
+      }
+      window.location.href = "/dashboard";
+    });
+
+    document.querySelectorAll(".demo-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        doLogin(btn.dataset.email, btn.dataset.pass);
+      });
+    });
+  </script>
+</body>
+</html>

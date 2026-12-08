@@ -1,0 +1,13 @@
+[project]
+name = "trackx"
+version = "1.0.0"
+description = "TrackX - Smart Vehicle Tracking, Health, Fuel & Maintenance Expense Monitoring System"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]

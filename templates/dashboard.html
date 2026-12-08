@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackX Dashboard — Vehicle Location, Fuel, Health &amp; Maintenance</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-lockup">
+        <div class="brand-mark">TX</div>
+        <div class="brand-text">
+          <h1>TrackX</h1>
+          <span>Owner Telemetry</span>
+        </div>
+      </div>
+
+      <div class="sidebar-section-label">
+        <span>My Vehicles</span>
+        <button class="btn btn-ghost btn-sm" id="btn-open-add-vehicle" type="button">+ Add</button>
+      </div>
+      <div id="vehicle-list" class="vehicle-list">
+        <div class="empty-state" style="padding: 1rem;">Loading vehicles...</div>
+      </div>
+
+      <div class="sidebar-section-label">Monitoring Views</div>
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="overview" type="button">
+          <span class="nav-left">📊 Overview</span>
+        </button>
+        <button class="nav-item" data-view="location" type="button">
+          <span class="nav-left">📍 Live Location &amp; Map</span>
+        </button>
+        <button class="nav-item" data-view="fuel" type="button">
+          <span class="nav-left">⛽ Fuel &amp; Refills</span>
+        </button>
+        <button class="nav-item" data-view="health" type="button">
+          <span class="nav-left">🩺 Health &amp; Diagnostics</span>
+        </button>
+        <button class="nav-item" data-view="maintenance" type="button">
+          <span class="nav-left">🔧 Maintenance &amp; Expenses</span>
+        </button>
+        <button class="nav-item" data-view="alerts" type="button">
+          <span class="nav-left">🚨 Alerts &amp; IoT Simulator</span>
+          <span class="badge badge-critical" id="nav-alert-badge" style="display: none;">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div style="display: flex; gap: 0.45rem; margin-bottom: 0.7rem;">
+          <button class="btn btn-ghost btn-sm" id="btn-theme-toggle" type="button" style="flex: 1;">☀️ Light Mode</button>
+          <button class="btn btn-ghost btn-sm" id="btn-logout" type="button">Sign Out</button>
+        </div>
+        <div class="user-card">
+          <div style="display: flex; align-items: center; gap: 0.6rem; min-width: 0;">
+            <div class="user-avatar" id="user-avatar">U</div>
+            <div style="min-width: 0;">
+              <div id="user-name" style="font-weight: 700; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Loading...</div>
+              <div id="user-email" style="font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+            </div>
+          </div>
+          <span class="badge badge-info" id="user-role">Owner</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- Top Vehicle Header -->
+      <header class="topbar">
+        <div class="vehicle-header-info">
+          <h2>
+            <span id="hdr-vehicle-name">Select or Add a Vehicle</span>
+            <span class="badge badge-normal" id="hdr-condition-badge">Normal</span>
+            <span class="badge badge-info" id="hdr-ignition-badge">PARKED</span>
+          </h2>
+          <div class="vehicle-meta-line" id="hdr-meta-line">
+            <span>Plate: —</span>
+            <span>Odometer: —</span>
+            <span>Last Ping: —</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn btn-ghost btn-sm" id="btn-auto-sim" type="button">▶ Auto Live GPS: OFF</button>
+          <button class="btn btn-ghost btn-sm" id="btn-sim-drive" type="button">📡 Ping GPS Step</button>
+          <button class="btn btn-emerald btn-sm" id="btn-open-fuel" type="button">+ Log Fuel</button>
+          <button class="btn btn-primary btn-sm" id="btn-open-maint" type="button">+ Log Maintenance</button>
+        </div>
+      </header>
+
+      <div class="content-body" id="dashboard-content">
+        <!-- Empty Vehicle Prompt -->
+        <div id="no-vehicle-banner" class="card empty-state" style="display: none;">
+          <h3>No Vehicles Registered Yet</h3>
+          <p>Add your first vehicle to begin tracking GPS location, fuel levels, engine health, and maintenance expenses.</p>
+          <button class="btn btn-primary" onclick="openModal('modal-add-vehicle')" type="button">+ Register Your Vehicle</button>
+        </div>
+
+        <!-- =======================================================
+             VIEW 1: OVERVIEW
+             ======================================================= -->
+        <section id="view-overview" class="view-section active">
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>📍 Current Location</span><span id="ov-speed-pill" class="badge badge-info">0 km/h</span></div>
+              <div class="kpi-value" id="ov-loc-name" style="font-size: 1.08rem; line-height: 1.3;">—</div>
+              <div class="kpi-sub mono" id="ov-coords">Lat —, Lng —</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>⛽ Fuel Level</span><span id="ov-fuel-status" class="badge badge-normal">Good</span></div>
+              <div class="kpi-value"><span id="ov-fuel-pct">—</span>%</div>
+              <div class="progress-track"><div id="ov-fuel-bar" class="progress-fill" style="width: 0%; background: var(--emerald);"></div></div>
+              <div class="kpi-sub" id="ov-fuel-range">— L remaining • Est. — km</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>🩺 Health Score</span><span id="ov-health-status" class="badge badge-normal">Normal</span></div>
+              <div class="kpi-value"><span id="ov-health-score">—</span><span style="font-size: 0.95rem; color: var(--text-secondary);">/100</span></div>
+              <div class="progress-track"><div id="ov-health-bar" class="progress-fill" style="width: 0%; background: var(--accent);"></div></div>
+              <div class="kpi-sub" id="ov-health-sub">Engine Temp — • Battery —</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>🔧 Maintenance + Fuel Spend</span><span class="badge badge-indigo" id="ov-cost-km">—/km</span></div>
+              <div class="kpi-value" id="ov-total-tco">₹0</div>
+              <div class="kpi-sub" id="ov-spend-split">Maint: ₹0 • Fuel: ₹0</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Live Vehicle Location &amp; Route Trail</h3>
+                  <p class="card-subtitle">GPS pin, recent trajectory, and geofence perimeter</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" onclick="switchView('location')" type="button">Full Map →</button>
+              </div>
+              <div id="overview-map" class="map-box"></div>
+              <div class="map-overlay-bar">
+                <span id="ov-geofence-label">Geofence: —</span>
+                <span class="mono" id="ov-last-updated">Updated: —</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Active Alerts &amp; Diagnostics</h3>
+                  <p class="card-subtitle">Automated threshold analysis from sensors &amp; schedule</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" onclick="switchView('alerts')" type="button">Manage →</button>
+              </div>
+              <div id="ov-alerts-list" class="alert-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-equal-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Maintenance &amp; Repair Expenses</h3>
+                  <p class="card-subtitle">Recent workshop visits &amp; upcoming service schedule</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" onclick="switchView('maintenance')" type="button">Full Ledger →</button>
+              </div>
+              <div id="ov-maint-chart" style="margin-bottom: 0.9rem;"></div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Service / Category</th>
+                      <th>Workshop</th>
+                      <th>Cost</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ov-maint-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Subsystem Health Snapshot</h3>
+                  <p class="card-subtitle">Live condition telemetry &amp; recent fuel trend</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" onclick="switchView('health')" type="button">Diagnostics →</button>
+              </div>
+              <div id="ov-sensor-grid" class="sensor-grid"></div>
+              <div style="margin-top: 1rem;">
+                <div style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; margin-bottom: 0.4rem;">
+                  Fuel Level History (Recent Telemetry Pings)
+                </div>
+                <div id="ov-fuel-chart"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 2: LIVE LOCATION & GEOFENCE
+             ======================================================= -->
+        <section id="view-location" class="view-section">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Interactive GPS Tracking Map</h3>
+                  <p class="card-subtitle">Live vehicle marker, route history polyline, and geofence circle</p>
+                </div>
+                <div style="display: flex; gap: 0.45rem;">
+                  <button class="btn btn-ghost btn-sm" id="btn-loc-drive" type="button">Simulate Movement</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-loc-breach" type="button">Test Geofence Exit</button>
+                </div>
+              </div>
+              <div id="full-map" class="map-box tall"></div>
+              <div class="map-overlay-bar">
+                <span id="loc-geofence-badge">Geofence Status: —</span>
+                <span class="mono" id="loc-coords-full">Lat: — | Lng: — | Heading: —°</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Geofence Configuration</h3>
+                  <p class="card-subtitle">Alert automatically when vehicle exits safe radius</p>
+                </div>
+              </div>
+              <form id="geofence-form">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="gf-lat">Center Latitude</label>
+                    <input id="gf-lat" type="number" step="0.000001" class="form-control mono" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="gf-lng">Center Longitude</label>
+                    <input id="gf-lng" type="number" step="0.000001" class="form-control mono" required />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="gf-radius">Safe Radius (meters)</label>
+                  <input id="gf-radius" type="number" min="300" step="100" class="form-control mono" required />
+                </div>
+                <div style="display: flex; gap: 0.5rem;">
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-gf-current">Use Current GPS Position</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Save Geofence</button>
+                </div>
+              </form>
+
+              <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin: 1.25rem 0;" />
+
+              <h4 style="margin: 0 0 0.65rem; font-size: 0.92rem;">Recent GPS Waypoints</h4>
+              <div class="table-wrap" style="max-height: 245px; overflow-y: auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Location</th>
+                      <th>Speed</th>
+                      <th>Coordinates</th>
+                    </tr>
+                  </thead>
+                  <tbody id="loc-history-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 3: FUEL & REFILLS
+             ======================================================= -->
+        <section id="view-fuel" class="view-section">
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>⛽ Available Fuel</span><span id="fl-badge" class="badge badge-normal">Normal</span></div>
+              <div class="kpi-value" id="fl-pct">—%</div>
+              <div class="kpi-sub" id="fl-liters">— L / — L tank</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>🛣️ Estimated Range</span></div>
+              <div class="kpi-value" id="fl-range">— km</div>
+              <div class="kpi-sub" id="fl-type">Fuel Type: —</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>💧 Total Fuel Logged</span></div>
+              <div class="kpi-value" id="fl-total-liters">0 L</div>
+              <div class="kpi-sub" id="fl-entries">0 refill entries</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>💸 Total Fuel Spend</span></div>
+              <div class="kpi-value" id="fl-total-spend">₹0</div>
+              <div class="kpi-sub" id="fl-avg-price">Avg ₹0/L</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Fuel Level Telemetry Curve</h3>
+                  <p class="card-subtitle">Continuous tank percentage &amp; low-fuel threshold (20%)</p>
+                </div>
+                <button class="btn btn-emerald btn-sm" onclick="openModal('modal-fuel')" type="button">+ Log Refill</button>
+              </div>
+              <div id="fuel-detail-chart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Fuel Refill &amp; Expense History</h3>
+                  <p class="card-subtitle">Tracks liters filled, station, odometer, and cost</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Station</th>
+                      <th>Liters</th>
+                      <th>Odometer</th>
+                      <th>Cost</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="fuel-logs-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 4: VEHICLE HEALTH & DIAGNOSTICS
+             ======================================================= -->
+        <section id="view-health" class="view-section">
+          <div class="grid-3">
+            <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+              <h3 class="card-title" style="margin-bottom: 0.75rem;">Overall Vehicle Health</h3>
+              <div id="health-radial-gauge"></div>
+              <div id="health-status-pill" class="badge badge-normal" style="margin-top: 0.65rem;">Normal</div>
+              <p class="card-subtitle" id="health-dtc-line" style="margin-top: 0.5rem;">ECU Fault Code: NONE</p>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Powertrain &amp; Fluids</h3>
+                  <p class="card-subtitle">Live OBD-II &amp; sensor telemetry</p>
+                </div>
+              </div>
+              <div id="health-subsystems" class="sensor-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">4-Wheel Tire Pressure (TPMS)</h3>
+                  <p class="card-subtitle">Recommended range: 30–36 PSI</p>
+                </div>
+              </div>
+              <div id="tire-schematic" class="tire-schematic"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Engine Temperature &amp; Health Score Trend</h3>
+                <p class="card-subtitle">Historical diagnostic stability across telemetry pings</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" onclick="openModal('modal-sensor')" type="button">Inject Sensor Reading</button>
+            </div>
+            <div id="health-trend-chart"></div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 5: MAINTENANCE & EXPENSES
+             ======================================================= -->
+        <section id="view-maintenance" class="view-section">
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>🔧 Total Maintenance Spend</span></div>
+              <div class="kpi-value" id="mt-total-spend">₹0</div>
+              <div class="kpi-sub" id="mt-count">0 service records</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>⚙️ Parts vs. Labor</span></div>
+              <div class="kpi-value" id="mt-parts-spend">₹0</div>
+              <div class="kpi-sub" id="mt-labor-spend">Labor: ₹0</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>📊 Combined Cost / km</span></div>
+              <div class="kpi-value" id="mt-cost-km">₹0</div>
+              <div class="kpi-sub" id="mt-tco">Total (Maint + Fuel): ₹0</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label"><span>📅 Upcoming / Scheduled</span></div>
+              <div class="kpi-value" id="mt-upcoming-count">0</div>
+              <div class="kpi-sub" id="mt-next-due">No pending services</div>
+            </div>
+          </div>
+
+          <div class="grid-equal-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Expense Breakdown by Category</h3>
+                  <p class="card-subtitle">Where maintenance budget is going</p>
+                </div>
+              </div>
+              <div id="maint-category-chart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Upcoming &amp; Scheduled Maintenance</h3>
+                  <p class="card-subtitle">Predictive reminders based on odometer &amp; service intervals</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="openModal('modal-maint')" type="button">+ Add Service / Expense</button>
+              </div>
+              <div id="maint-upcoming-list" class="alert-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Complete Maintenance &amp; Workshop Expense Ledger</h3>
+                <p class="card-subtitle">Every repair, inspection, parts invoice, and scheduled visit</p>
+              </div>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <select id="maint-filter-cat" class="form-control" style="width: auto; padding: 0.4rem 0.7rem;">
+                  <option value="">All Categories</option>
+                  <option value="Oil Change">Oil Change</option>
+                  <option value="Tire Service">Tire Service</option>
+                  <option value="Brake Service">Brake Service</option>
+                  <option value="Engine & Transmission">Engine &amp; Transmission</option>
+                  <option value="Battery & Electrical">Battery &amp; Electrical</option>
+                  <option value="Scheduled Inspection">Scheduled Inspection</option>
+                  <option value="Body & Detailing">Body &amp; Detailing</option>
+                  <option value="Insurance & Permit">Insurance &amp; Permit</option>
+                  <option value="Other">Other</option>
+                </select>
+                <button class="btn btn-ghost btn-sm" id="btn-export-csv" type="button">⬇ Export CSV</button>
+                <button class="btn btn-primary btn-sm" onclick="openModal('modal-maint')" type="button">+ Log Expense</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Title &amp; Notes</th>
+                    <th>Workshop &amp; Invoice</th>
+                    <th>Odometer</th>
+                    <th>Parts</th>
+                    <th>Labor</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="maint-ledger-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 6: ALERTS & IOT SIMULATOR
+             ======================================================= -->
+        <section id="view-alerts" class="view-section">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Smart Alerts Feed</h3>
+                  <p class="card-subtitle">Real-time notifications for low fuel, thermal spikes, tire pressure, DTCs &amp; geofence</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btn-ack-all" type="button">Acknowledge All</button>
+              </div>
+              <div id="full-alerts-list" class="alert-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">IoT &amp; GPS Telemetry Simulator</h3>
+                  <p class="card-subtitle">Test TrackX’s Collect → Store → Analyze → Alert pipeline</p>
+                </div>
+              </div>
+              <div style="display: grid; gap: 0.65rem;">
+                <button class="btn btn-primary" onclick="runSim('drive')" type="button">🚗 Simulate Normal Driving Step</button>
+                <button class="btn btn-ghost" onclick="runSim('low_fuel')" type="button">⛽ Simulate Critical Low Fuel (9%)</button>
+                <button class="btn btn-danger" onclick="runSim('overheat')" type="button">🔥 Simulate Engine Overheat + DTC P0118</button>
+                <button class="btn btn-ghost" onclick="runSim('geofence_exit')" type="button">🚧 Simulate Geofence Perimeter Breach</button>
+                <button class="btn btn-emerald" onclick="runSim('restore_healthy')" type="button">✅ Restore Healthy Post-Service State</button>
+                <button class="btn btn-ghost" onclick="openModal('modal-sensor')" type="button">🛠️ Custom Sensor JSON / Manual Ping</button>
+              </div>
+
+              <div style="margin-top: 1.2rem; padding: 0.9rem; background: var(--bg-input); border-radius: 10px; border: 1px solid var(--border-subtle); font-size: 0.8rem; color: var(--text-secondary);">
+                <strong>Hardware IoT Integration Endpoint:</strong><br />
+                Real GPS trackers or OBD-II ESP32/Raspberry Pi units can POST telemetry directly to:
+                <div class="mono" style="margin-top: 0.35rem; color: var(--accent);" id="iot-endpoint-preview">POST /api/vehicles/1/telemetry</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- =======================================================
+       MODALS
+       ======================================================= -->
+  <!-- Add Vehicle Modal -->
+  <div class="modal-backdrop" id="modal-add-vehicle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Register New Vehicle</h3>
+        <button class="icon-btn" onclick="closeModal('modal-add-vehicle')" type="button">✕</button>
+      </div>
+      <form id="form-add-vehicle">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="av-name">Vehicle Nickname</label>
+            <input id="av-name" class="form-control" placeholder="e.g. Office Commuter" required />
+          </div>
+          <div class="form-group">
+            <label for="av-plate">License Plate</label>
+            <input id="av-plate" class="form-control" placeholder="DL-05-TX-2026" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="av-make">Make</label>
+            <input id="av-make" class="form-control" placeholder="Tata / Honda / Toyota" required />
+          </div>
+          <div class="form-group">
+            <label for="av-model">Model</label>
+            <input id="av-model" class="form-control" placeholder="Nexon EV / City" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="av-year">Year</label>
+            <input id="av-year" type="number" class="form-control" value="2024" min="1990" max="2030" />
+          </div>
+          <div class="form-group">
+            <label for="av-fuel">Fuel Type</label>
+            <select id="av-fuel" class="form-control">
+              <option value="Petrol">Petrol</option>
+              <option value="Diesel">Diesel</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="CNG">CNG</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="av-tank">Tank Capacity (Liters)</label>
+            <input id="av-tank" type="number" step="0.5" class="form-control" value="45" />
+          </div>
+          <div class="form-group">
+            <label for="av-odo">Current Odometer (km)</label>
+            <input id="av-odo" type="number" step="1" class="form-control" value="1500" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="av-lat">Initial Latitude</label>
+            <input id="av-lat" type="number" step="0.0001" class="form-control mono" value="28.6139" />
+          </div>
+          <div class="form-group">
+            <label for="av-lng">Initial Longitude</label>
+            <input id="av-lng" type="number" step="0.0001" class="form-control mono" value="77.2090" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Add Vehicle to My Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Log Maintenance Expense Modal -->
+  <div class="modal-backdrop" id="modal-maint">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Log Maintenance &amp; Workshop Expense</h3>
+        <button class="icon-btn" onclick="closeModal('modal-maint')" type="button">✕</button>
+      </div>
+      <form id="form-maint">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mt-date">Service Date</label>
+            <input id="mt-date" type="date" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label for="mt-category">Category</label>
+            <select id="mt-category" class="form-control">
+              <option value="Oil Change">Oil Change</option>
+              <option value="Tire Service">Tire Service</option>
+              <option value="Brake Service">Brake Service</option>
+              <option value="Engine & Transmission">Engine &amp; Transmission</option>
+              <option value="Battery & Electrical">Battery &amp; Electrical</option>
+              <option value="Scheduled Inspection">Scheduled Inspection</option>
+              <option value="Body & Detailing">Body &amp; Detailing</option>
+              <option value="Insurance & Permit">Insurance &amp; Permit</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="mt-title">Service Title / Work Performed</label>
+          <input id="mt-title" class="form-control" placeholder="e.g. 30,000 km Periodic Service & Oil Filter" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mt-workshop">Workshop / Service Center</label>
+            <input id="mt-workshop" class="form-control" placeholder="e.g. Prime Honda Service" required />
+          </div>
+          <div class="form-group">
+            <label for="mt-status">Status</label>
+            <select id="mt-status" class="form-control">
+              <option value="Completed">Completed</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="In Progress">In Progress</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mt-odo">Odometer at Service (km)</label>
+            <input id="mt-odo" type="number" step="1" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="mt-inv">Invoice / Receipt Ref</label>
+            <input id="mt-inv" class="form-control mono" placeholder="INV-2026-042" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mt-parts">Parts Cost (₹)</label>
+            <input id="mt-parts" type="number" step="0.01" min="0" class="form-control mono" value="0" required />
+          </div>
+          <div class="form-group">
+            <label for="mt-labor">Labor Cost (₹)</label>
+            <input id="mt-labor" type="number" step="0.01" min="0" class="form-control mono" value="0" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="mt-next-km">Next Service Due (km)</label>
+            <input id="mt-next-km" type="number" step="100" class="form-control mono" placeholder="Optional e.g. 35000" />
+          </div>
+          <div class="form-group">
+            <label for="mt-next-date">Next Due Date</label>
+            <input id="mt-next-date" type="date" class="form-control" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="mt-notes">Notes</label>
+          <textarea id="mt-notes" rows="2" class="form-control" placeholder="Parts replaced, technician remarks, warranty info..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save Maintenance Record</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Log Fuel Modal -->
+  <div class="modal-backdrop" id="modal-fuel">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Log Fuel Refill</h3>
+        <button class="icon-btn" onclick="closeModal('modal-fuel')" type="button">✕</button>
+      </div>
+      <form id="form-fuel">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fl-in-liters">Liters Filled</label>
+            <input id="fl-in-liters" type="number" step="0.1" min="0.5" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="fl-in-cost">Total Cost (₹)</label>
+            <input id="fl-in-cost" type="number" step="0.1" min="0" class="form-control mono" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fl-in-odo">Odometer (km)</label>
+            <input id="fl-in-odo" type="number" step="1" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="fl-in-station">Fuel Station</label>
+            <input id="fl-in-station" class="form-control" placeholder="Shell / IndianOil / HPCL" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+            <input id="fl-in-full" type="checkbox" checked />
+            <span>Full Tank Refill (updates fuel gauge to ~98%)</span>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="fl-in-notes">Notes</label>
+          <input id="fl-in-notes" class="form-control" placeholder="Optional trip/efficiency note" />
+        </div>
+        <button type="submit" class="btn btn-emerald btn-block">Save Fuel Refill</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Sensor Ping Modal -->
+  <div class="modal-backdrop" id="modal-sensor">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Manual Sensor / Telemetry Update</h3>
+        <button class="icon-btn" onclick="closeModal('modal-sensor')" type="button">✕</button>
+      </div>
+      <form id="form-sensor">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="sn-fuel">Fuel Level (%)</label>
+            <input id="sn-fuel" type="number" min="0" max="100" step="1" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="sn-temp">Engine Temp (°C)</label>
+            <input id="sn-temp" type="number" min="40" max="140" step="0.5" class="form-control mono" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="sn-batt">Battery Voltage (V)</label>
+            <input id="sn-batt" type="number" min="9" max="15" step="0.1" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="sn-oil">Oil Life (%)</label>
+            <input id="sn-oil" type="number" min="0" max="100" step="1" class="form-control mono" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="sn-brake">Brake Health (%)</label>
+            <input id="sn-brake" type="number" min="0" max="100" step="1" class="form-control mono" required />
+          </div>
+          <div class="form-group">
+            <label for="sn-dtc">OBD-II DTC Code</label>
+            <input id="sn-dtc" class="form-control mono" value="NONE" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="sn-tfl">Tire FL / FR (PSI)</label>
+            <div style="display: flex; gap: 0.4rem;">
+              <input id="sn-tfl" type="number" step="0.5" class="form-control mono" value="33" />
+              <input id="sn-tfr" type="number" step="0.5" class="form-control mono" value="33" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="sn-trl">Tire RL / RR (PSI)</label>
+            <div style="display: flex; gap: 0.4rem;">
+              <input id="sn-trl" type="number" step="0.5" class="form-control mono" value="32" />
+              <input id="sn-trr" type="number" step="0.5" class="form-control mono" value="32" />
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Ingest Telemetry &amp; Run Threshold Analysis</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
